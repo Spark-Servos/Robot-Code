@@ -1,0 +1,662 @@
+/* MIT License
+ * Copyright (c) [2026] [Base 10 Assets, LLC]
+ */
+
+/*
+NOTICE: EVERYTHING DOES NOT WORK UNLESS ITS starterbot
+*/
+
+package org.firstinspires.ftc.teamcode;
+
+import java.util.List;
+import org.firstinspires.ftc.robotcore.external.Telemetry;
+import java.util.Arrays;
+import java.util.ArrayList;
+
+import static com.qualcomm.robotcore.hardware.DcMotor.ZeroPowerBehavior.BRAKE;
+
+import com.qualcomm.hardware.limelightvision.LLStatus;
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
+
+import com.qualcomm.robotcore.hardware.Gamepad;
+import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
+import com.qualcomm.robotcore.hardware.CRServo;
+import com.qualcomm.robotcore.hardware.IMU;
+
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+
+import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
+
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
+import org.firstinspires.ftc.robotcore.external.navigation.Position;
+import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+
+
+@TeleOp(name = "aprilSight test", group = "StarterBot")
+public class aprilSight extends OpMode {
+
+    // HARDWARE
+
+    private DcMotor leftFrontDrive = null;
+    private DcMotor leftBackDrive = null;
+    private DcMotor rightFrontDrive = null;
+    private DcMotor rightBackDrive = null;
+
+    private DcMotorEx launcher = null;
+
+    private DcMotor intake = null;
+    private DcMotor windmill = null;
+
+    private CRServo leftIntakeServo = null;
+    private CRServo rightIntakeServo = null;
+
+    private IMU imu = null;
+
+    private Limelight3A limelight;
+
+    public Gamepad voidpad;
+
+    double mixup = 0;
+
+
+    // LAUNCHER
+
+    public final int LAUNCHER_TARGET_VELOCITY = 100;
+    public final int LAUNCHER_MIN_VELOCITY = 50;
+
+    double intakePower = 0;
+
+
+    // DRIVE VARIABLES
+
+    double leftFrontPower;
+    double rightFrontPower;
+    double leftBackPower;
+    double rightBackPower;
+
+    boolean fieldCentric = true;
+    boolean aButtonLastState = false;
+
+
+    // APRILTAG ID GROUPS
+
+    List<Integer> targetRed1 =
+        new ArrayList<>(Arrays.asList(30, 31, 32, 33));
+
+    List<Integer> targetRed2 =
+        new ArrayList<>(Arrays.asList(34, 35, 36, 37));
+
+    List<Integer> targetBlue1 =
+        new ArrayList<>(Arrays.asList(38, 39, 40, 41));
+
+    List<Integer> targetBlue2 =
+        new ArrayList<>(Arrays.asList(42, 43, 44, 45));
+
+
+    // TARGETING CLASS
+
+    static class targetinggroup {
+
+        int id;
+        double x;
+        double y;
+        double z;
+        double yaw;
+
+        String belong;
+
+        public targetinggroup(
+            int ids,
+            double xs,
+            double ys,
+            double zs,
+            double yaws
+        ) {
+
+            id = ids;
+            x = xs;
+            y = ys;
+            z = zs;
+            yaw = yaws;
+
+            if (id >= 30 && id <= 33) {
+                belong = "Red1";
+
+            } else if (id >= 34 && id <= 37) {
+                belong = "Red2";
+
+            } else if (id >= 38 && id <= 41) {
+                belong = "Blue1";
+
+            } else if (id >= 42 && id <= 45) {
+                belong = "Blue2";
+            }
+        }
+    }
+
+
+    // TARGETING VARIABLES
+
+    List<targetinggroup> currentTargets = new ArrayList<>();
+
+    List<targetinggroup> Red1Targets = new ArrayList<>();
+    List<targetinggroup> Red2Targets = new ArrayList<>();
+
+    List<targetinggroup> Blue1Targets = new ArrayList<>();
+    List<targetinggroup> Blue2Targets = new ArrayList<>();
+
+    double avg1y = 0;
+    double avg2y = 0;
+
+    String exterminate = null;
+
+    double tarAng = 0;
+    double watchAng = 0;
+
+
+    // INITIALIZATION
+
+    @Override
+    public void init() {
+
+        leftFrontDrive =
+            hardwareMap.get(DcMotor.class, "left_front_drive");
+
+        rightFrontDrive =
+            hardwareMap.get(DcMotor.class, "right_front_drive");
+
+        leftBackDrive =
+            hardwareMap.get(DcMotor.class, "left_back_drive");
+
+        rightBackDrive =
+            hardwareMap.get(DcMotor.class, "right_back_drive");
+
+        intake = hardwareMap.get(DcMotor.class, "intake");
+
+        launcher = hardwareMap.get(DcMotorEx.class, "launcher");
+
+        windmill = hardwareMap.get(DcMotor.class, "windmill");
+
+        leftIntakeServo =
+            hardwareMap.get(CRServo.class, "leftIntakeServo");
+
+        rightIntakeServo =
+            hardwareMap.get(CRServo.class, "rightIntakeServo");
+
+        limelight =
+            hardwareMap.get(Limelight3A.class, "sparks");
+
+
+        // IMU
+
+        imu = hardwareMap.get(IMU.class, "imu");
+
+        IMU.Parameters parameters = new IMU.Parameters(
+            new RevHubOrientationOnRobot(
+                RevHubOrientationOnRobot.LogoFacingDirection.UP,
+                RevHubOrientationOnRobot.UsbFacingDirection.FORWARD
+            )
+        );
+
+        imu.initialize(parameters);
+
+
+        // MOTOR DIRECTIONS
+
+        leftFrontDrive.setDirection(DcMotor.Direction.REVERSE);
+        rightFrontDrive.setDirection(DcMotor.Direction.FORWARD);
+
+        leftBackDrive.setDirection(DcMotor.Direction.REVERSE);
+        rightBackDrive.setDirection(DcMotor.Direction.FORWARD);
+
+
+        // BRAKE BEHAVIOR
+
+        leftFrontDrive.setZeroPowerBehavior(BRAKE);
+        rightFrontDrive.setZeroPowerBehavior(BRAKE);
+
+        leftBackDrive.setZeroPowerBehavior(BRAKE);
+        rightBackDrive.setZeroPowerBehavior(BRAKE);
+
+        intake.setZeroPowerBehavior(BRAKE);
+
+
+        // LAUNCHER
+
+        launcher.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+
+        launcher.setPIDFCoefficients(
+            DcMotor.RunMode.RUN_USING_ENCODER,
+            new PIDFCoefficients(40, 0, 0, 12.5)
+        );
+
+
+        // SERVOS
+
+        
+        
+
+        // LIMELIGHT
+
+        limelight.pipelineSwitch(0);
+        limelight.start();
+
+
+        telemetry.setMsTransmissionInterval(3);
+
+        telemetry.addData("Limelight", "Initializing...");
+        telemetry.addData("Status", "Robot Ready. Press Play.");
+        telemetry.update();
+    }
+
+
+    @Override
+    public void start() {
+        imu.resetYaw();
+    }
+
+
+    // MAIN LOOP
+
+    @Override
+    public void loop() {
+
+        // GAMEPAD SELECTION
+
+        if (gamepad1.dpad_up) {
+            mixup += 1;
+
+        } else if (gamepad1.dpad_down) {
+            mixup -= 1;
+        }
+
+        if (mixup >= -100) {
+            voidpad = gamepad2;
+
+        } else if (mixup < -100 || gamepad2.getGamepadId() == -1) {
+            voidpad = gamepad1;
+        }
+
+
+        // FIELD CENTRIC TOGGLE
+
+        if (gamepad1.a && !aButtonLastState) {
+            fieldCentric = !fieldCentric;
+        }
+
+        aButtonLastState = gamepad1.a;
+
+        if (gamepad1.y) {
+            imu.resetYaw();
+        }
+
+
+        // DRIVING
+
+        double forward = -gamepad1.left_stick_y;
+        double strafe = gamepad1.left_stick_x;
+        double rotate = gamepad1.right_stick_x;
+
+        if (fieldCentric) {
+
+            double botHeading =
+                imu.getRobotYawPitchRollAngles()
+                    .getYaw(AngleUnit.RADIANS);
+
+            double rotX =
+                strafe * Math.cos(-botHeading)
+                - forward * Math.sin(-botHeading);
+
+            double rotY =
+                strafe * Math.sin(-botHeading)
+                + forward * Math.cos(-botHeading);
+
+            
+        } else {
+
+            
+        }
+
+
+        // INTAKE AND LAUNCHER
+
+        intakePower = voidpad.left_trigger;
+
+        launch();
+
+        
+
+
+        telemetry.addData("Mixup", mixup);
+
+        telemetry.addData(
+            "Field Centric",
+            fieldCentric ? "ON" : "OFF"
+        );
+
+        
+    }
+
+
+    // MECANUM DRIVE
+
+    void mecanumDrive(
+        double forward,
+        double strafe,
+        double rotate
+    ) {
+
+        leftFrontPower =
+            Math.min(Math.max(forward + strafe + rotate, -1), 1);
+
+        rightFrontPower =
+            Math.min(Math.max(forward - strafe - rotate, -1), 1);
+
+        leftBackPower =
+            Math.min(Math.max(forward - strafe + rotate, -1), 1);
+
+        rightBackPower =
+            Math.min(Math.max(forward + strafe - rotate, -1), 1);
+
+        
+    }
+
+
+    
+    // APRILTAG DETECTION
+
+    void aprilSight() {
+        telemetry.addLine("now begins aprilsight");
+        currentTargets.clear();
+
+        Red1Targets.clear();
+        Red2Targets.clear();
+
+        Blue1Targets.clear();
+        Blue2Targets.clear();
+
+        LLStatus status = limelight.getStatus();
+
+        LLResult result = limelight.getLatestResult();
+
+
+        if (result != null && result.isValid()) {
+
+            
+
+            Pose3D botpose = result.getBotpose();
+
+            if (botpose != null) {
+                telemetry.addData(
+                    "Robot Pose",
+                    botpose.toString()
+                );
+            } else {
+                telemetry.addData(
+                    "Robot Pose",
+                    "Unavailable"
+                );
+            }
+
+
+            List<LLResultTypes.FiducialResult> fiducialResults =
+                result.getFiducialResults();
+
+
+            if (fiducialResults != null && !fiducialResults.isEmpty()) {
+
+                for (
+                    LLResultTypes.FiducialResult fr :
+                    fiducialResults
+                ) {
+
+                    int id = fr.getFiducialId();
+
+                    
+
+
+                    if (
+                        targetRed1.contains(id) ||
+                        targetRed2.contains(id) ||
+                        targetBlue1.contains(id) ||
+                        targetBlue2.contains(id)
+                    ) {
+
+                        Pose3D pose =
+                            fr.getTargetPoseCameraSpace();
+
+                        if (pose != null) {
+
+                            Position position =
+                                pose.getPosition();
+
+                            YawPitchRollAngles angles =
+                                pose.getOrientation();
+
+                            if (
+                                position != null &&
+                                angles != null
+                            ) {
+
+                                double x = ((int) (position.x * 100)) / 100.0;
+                                double y = ((int) (position.y * 100)) / 100.0;
+                                double z = ((int) (position.z * 100)) / 100.0;
+                                
+                                double yaw =
+                                    angles.getYaw(
+                                        AngleUnit.DEGREES
+                                    );
+                                
+                                double tx = ((int)(result.getTx() * 100)) / 100.0;
+
+
+                                targetinggroup target =
+                                    new targetinggroup(
+                                        id,
+                                        x,
+                                        y,
+                                        z,
+                                        tx
+                                    );
+
+                                currentTargets.add(target);
+
+
+                                double distance = Math.sqrt(
+                                    x * x + y * y + z * z
+                                );
+
+                                
+                            }
+                        }
+                    }
+                }
+                
+
+            } else {
+
+                telemetry.addData(
+                    "AprilTags",
+                    "No AprilTags detected"
+                );
+            }
+
+        } else {
+
+            telemetry.addData(
+                "Limelight",
+                "No valid target data available"
+            );
+        }
+
+
+        // SORT TARGETS
+
+        for (targetinggroup tg : currentTargets) {
+
+            if ("Red1".equals(tg.belong)) {
+                Red1Targets.add(tg);
+
+            } else if ("Red2".equals(tg.belong)) {
+                Red2Targets.add(tg);
+
+            } else if ("Blue1".equals(tg.belong)) {
+                Blue1Targets.add(tg);
+
+            } else if ("Blue2".equals(tg.belong)) {
+                Blue2Targets.add(tg);
+            }
+        }
+
+
+        // AVERAGE Z VALUES
+
+        avg1y = 0;
+        avg2y = 0;
+
+        for (targetinggroup tg : Red1Targets) {
+            avg1y += tg.y;
+        }
+
+        if (!Red1Targets.isEmpty()) {
+            avg1y /= Red1Targets.size();
+        }
+
+        for (targetinggroup tg : Red2Targets) {
+            avg2y += tg.z;
+        }
+
+        if (!Red2Targets.isEmpty()) {
+            avg2y /= Red2Targets.size();
+        }
+
+
+        // SELECT TARGET GROUP
+
+        exterminate = null;
+
+        if (
+            !Red1Targets.isEmpty() &&
+            !Red2Targets.isEmpty()
+        ) {
+
+            if (avg1y > avg2y) {
+                exterminate = "Red1";
+
+            } else if (avg1y < avg2y) {
+                exterminate = "Red2";
+            }
+
+        } else if (!Red1Targets.isEmpty()) {
+
+            exterminate = "Red2";
+
+        } else if (!Red2Targets.isEmpty()) {
+
+            exterminate = "Red1";
+        }
+
+
+        if (exterminate != null) {
+
+            currentTargets.removeIf(
+                tg -> exterminate.equals(tg.belong)
+            );
+        }
+
+
+        // AVERAGE TARGET YAW
+
+        watchAng = 0;
+
+        for (targetinggroup tg : currentTargets) {
+
+            watchAng += tg.yaw;
+
+            telemetry.addLine(
+                tg.id + " ; " +
+                tg.x + " ; " +
+                tg.y + " ; " +
+                tg.z + " ; " +
+                tg.yaw + " ; " +
+                tg.belong
+            );
+            
+        }
+
+
+        if (!currentTargets.isEmpty()) {
+
+            watchAng /= currentTargets.size();
+
+            //tarAng =
+                //tx
+                //+ watchAng;
+
+            telemetry.addData("Average Target TX", watchAng);
+
+            //telemetry.addData(
+                //"Target Angle",
+                //tarAng
+            //);
+
+            if (Math.abs(watchAng) > 10) {
+                telemetry.addLine("Should change angle");
+                mecanumDrive(
+                    0,
+                    0,
+                    watchAng / 10
+                );
+            }
+        }
+
+        telemetry.update();
+    }
+
+
+    // LAUNCH
+
+    void launch() {
+
+        
+        aprilSight();
+        
+
+        launcher.setVelocity(
+            LAUNCHER_TARGET_VELOCITY *
+            voidpad.right_trigger
+        );
+
+        if (voidpad.left_bumper) {
+            intakePower *= -1;
+        }
+
+        if (voidpad.x) {
+            windmill.setPower(0.5);
+
+        } else if (voidpad.b) {
+            windmill.setPower(-0.5);
+
+        } else {
+            windmill.setPower(0);
+        }
+    }
+
+
+    // STOP
+
+    @Override
+    public void stop() {
+
+        limelight.stop();
+
+        
+    }
+}
