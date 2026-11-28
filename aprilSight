@@ -178,20 +178,17 @@ public class aprilSight extends OpMode {
         rightBackDrive =
             hardwareMap.get(DcMotor.class, "right_back_drive");
 
-        intake = hardwareMap.get(DcMotor.class, "intake");
+        //intake = hardwareMap.get(DcMotor.class, "intake");
 
-        launcher = hardwareMap.get(DcMotorEx.class, "launcher");
+        //launcher = hardwareMap.get(DcMotorEx.class, "launcher");
 
-        windmill = hardwareMap.get(DcMotor.class, "windmill");
+        //windmill = hardwareMap.get(DcMotor.class, "windmill");
 
-        leftIntakeServo =
-            hardwareMap.get(CRServo.class, "leftIntakeServo");
+        leftIntakeServo =hardwareMap.get(CRServo.class, "leftIntakeServo");
 
-        rightIntakeServo =
-            hardwareMap.get(CRServo.class, "rightIntakeServo");
+        rightIntakeServo =hardwareMap.get(CRServo.class, "rightIntakeServo");
 
-        limelight =
-            hardwareMap.get(Limelight3A.class, "sparks");
+        limelight =hardwareMap.get(Limelight3A.class, "sparks");
 
 
         // IMU
@@ -225,17 +222,14 @@ public class aprilSight extends OpMode {
         leftBackDrive.setZeroPowerBehavior(BRAKE);
         rightBackDrive.setZeroPowerBehavior(BRAKE);
 
-        intake.setZeroPowerBehavior(BRAKE);
+        //intake.setZeroPowerBehavior(BRAKE);
 
 
         // LAUNCHER
 
-        launcher.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        //launcher.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
-        launcher.setPIDFCoefficients(
-            DcMotor.RunMode.RUN_USING_ENCODER,
-            new PIDFCoefficients(40, 0, 0, 12.5)
-        );
+        //launcher.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,new PIDFCoefficients(40, 0, 0, 12.5));
 
 
         // SERVOS
@@ -327,8 +321,8 @@ public class aprilSight extends OpMode {
 
         // INTAKE AND LAUNCHER
 
-        intakePower = voidpad.left_trigger;
-
+        //intakePower = voidpad.left_trigger;
+        mecanumDrive(0,0,0);
         launch();
 
         
@@ -365,7 +359,11 @@ public class aprilSight extends OpMode {
         rightBackPower =
             Math.min(Math.max(forward + strafe - rotate, -1), 1);
 
-        
+        leftFrontDrive.setPower(leftFrontPower);
+        rightFrontDrive.setPower(rightFrontPower);
+        leftBackDrive.setPower(leftBackPower);
+        rightBackDrive.setPower(rightBackPower);
+        telemetry.addData("Turning", "now");
     }
 
 
@@ -514,7 +512,7 @@ public class aprilSight extends OpMode {
                 Blue2Targets.add(tg);
             }
         }
-
+        
 
         // AVERAGE Z VALUES
 
@@ -548,26 +546,26 @@ public class aprilSight extends OpMode {
         ) {
 
             if (avg1y > avg2y) {
-                exterminate = "Red1";
+                exterminate = "Red2";
 
             } else if (avg1y < avg2y) {
-                exterminate = "Red2";
+                exterminate = "Red1";
             }
 
         } else if (!Red1Targets.isEmpty()) {
 
-            exterminate = "Red2";
+            exterminate = "Red1";
 
         } else if (!Red2Targets.isEmpty()) {
 
-            exterminate = "Red1";
+            exterminate = "Red2";
         }
 
 
         if (exterminate != null) {
 
             currentTargets.removeIf(
-                tg -> exterminate.equals(tg.belong)
+                tg -> !exterminate.equals(tg.belong)
             );
         }
 
@@ -607,12 +605,12 @@ public class aprilSight extends OpMode {
                 //tarAng
             //);
 
-            if (Math.abs(watchAng) > 10) {
+            if (Math.abs(watchAng) > 5) {
                 telemetry.addLine("Should change angle");
                 mecanumDrive(
                     0,
                     0,
-                    watchAng / 10
+                    watchAng / 5
                 );
             }
         }
@@ -628,25 +626,26 @@ public class aprilSight extends OpMode {
         
         aprilSight();
         
-
+/*
         launcher.setVelocity(
             LAUNCHER_TARGET_VELOCITY *
             voidpad.right_trigger
         );
-
+*/
         if (voidpad.left_bumper) {
-            intakePower *= -1;
+            //intakePower *= -1;
         }
 
         if (voidpad.x) {
-            windmill.setPower(0.5);
+            //windmill.setPower(0.5);
 
         } else if (voidpad.b) {
-            windmill.setPower(-0.5);
+            //windmill.setPower(-0.5);
 
         } else {
-            windmill.setPower(0);
+            //windmill.setPower(0);
         }
+        
     }
 
 
@@ -660,3 +659,10 @@ public class aprilSight extends OpMode {
         
     }
 }
+
+
+  
+   
+       
+     
+    
